@@ -220,7 +220,7 @@ payload=$(
 
 jq <<< "$payload"
 
-read -rp '--> Send review? [Y/n] ' REPLY
+read -rp "--> Send review #$number ? [Y/n] " REPLY
 case "$REPLY" in
     ''|[Yy]);;
     *)  rmdir --ignore-fail-on-non-empty "$cache"
