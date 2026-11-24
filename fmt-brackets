@@ -1,0 +1,71 @@
+#!/usr/bin/bash
+set -o nounset
+set -o errtrace
+#set -o pipefail
+function CATCH_ERROR { # {{{
+    local __LEC=$? __i __j
+    set +x
+    echo "Traceback (most recent call last):" >&2
+    for ((__i = ${#FUNCNAME[@]} - 1; __i >= 0; --__i)); do
+        printf '  File %q line %s in %q\n' >&2 \
+            "${BASH_SOURCE[__i]}" \
+            "${BASH_LINENO[__i]}" \
+            "${FUNCNAME[__i]}"
+        if ((BASH_LINENO[__i])) && [ -f "${BASH_SOURCE[__i]}" ]; then
+            for ((__j = 0; __j < BASH_LINENO[__i]; ++__j)); do
+                read -r REPLY
+            done < "${BASH_SOURCE[__i]}"
+            printf '    %s\n' "$REPLY" >&2
+        fi
+    done
+    echo "Error: [ExitCode: ${__LEC}]" >&2
+    exit "${__LEC}"
+}
+trap CATCH_ERROR ERR # }}}
+
+if [ "${1-}" = -h ] || [ "${1-}" = --help ]; then
+    printf 'Usage: %q [Options]\n' "${0##*/}"
+    echo 'Insert indentations and newlines about {} [] () strings and `,;`'
+    echo
+    printf '%s\n' \
+        'Options:' \
+        '    -h                 show help' \
+        ; exit
+fi
+test $# = 0
+
+# 考虑到单引号规则过于不通用, 就不当字符串处理了
+# 较为保守的注释识别, 但也不能太保守
+jq -Rrsc '
+"
+(?<delim>(?<Tdelim>[,;]))\\s*((?=\\g<close>))?
+| \\s*(?<close>(?<Tclose>[})\\]]))
+| (?<text>
+    (?<Tstt>
+      (?<Tid>([a-zA-Z0-9_](?![#]))+([(][)])?)((\\.|::)\\g<Tid>)*
+      |\"(?<Tesc>[^\"\\\\]|\\\\(?:u....|x..|.))*\"
+      |'\''\\g<Tesc>'\''
+      |r(?<Thash>[#]*)\"(?:(?!\"\\k<Thash>).)*\"\\k<Thash>
+      |[(]\\s* \\g<Tstt>? \\s*[)]
+      |[{]\\s* \\g<Tstt>? \\s*[}]
+      |\\[\\s* \\g<Tstt>? \\s*\\]
+    )
+    |([#][ #]|[/][/][ ^/])[^\\n]*
+    |\\n[ ]*
+    |[^(){}\\[\\]]
+  )
+| (?<open>[{(\\[])\\s*
+" as $re |
+reduce capture($re;"xg") as {$delim, $open, $close, $text} ({ind:0};
+  .cur = "" |
+  if $open then .ind += 1 end |
+  .cur += ($delim // $open // $close // $text | sub("^\n *";"\n")) |
+  if ($open or $delim) and ($close | not) then .cur += "\n" end |
+  if $close and ($delim | not) then .cur = "\n"+.cur end |
+  if $close and ($delim | not) then .ind -= 1 end |
+  (("\n"+"  "*.ind)as $nl |.out += (.cur | gsub("\n";$nl)))|
+  .
+)
+|.out
+|gsub(" +\n";"\n")
+'
