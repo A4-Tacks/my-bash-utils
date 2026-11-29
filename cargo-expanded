@@ -6,9 +6,17 @@ trap 'rm "$tmp" -r' exit
 [ "$1" = "${0##*/cargo-}" ] && shift
 cargo rustc --profile=check "$@" -- -Zunpretty=expanded > "$tmp/a" || exit
 
+show() {
+    if hash bat; then
+        bat -lrs --style=plain "$@"
+    else
+        cat "$@"
+    fi
+}
+
 if rustfmt --edition "$edition" < "$tmp/a" > "$tmp/b"
 then
-    cat -- "$tmp/b"
+    show -- "$tmp/b"
 else
-    cat -- "$tmp/a"
+    show -- "$tmp/a"
 fi
