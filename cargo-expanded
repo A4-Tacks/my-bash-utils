@@ -1,0 +1,14 @@
+#!/bin/bash
+hash cargo rustfmt jq || exit
+edition=$(cargo read-manifest |jq -r .edition) || exit
+tmp=$(mktemp --tmpdir -d rustc-expanded.XXXXXXXXXX) || exit
+trap 'rm "$tmp" -r' exit
+[ "$1" = "${0##*/cargo-}" ] && shift
+cargo rustc --profile=check "$@" -- -Zunpretty=expanded > "$tmp/a" || exit
+
+if rustfmt --edition "$edition" < "$tmp/a" > "$tmp/b"
+then
+    cat -- "$tmp/b"
+else
+    cat -- "$tmp/a"
+fi
