@@ -241,7 +241,7 @@ def meta:
   | join(csim+" ")+csim
   ;
 "\u0000topLevel" as $top |
-reduce (inputs | pull_body_pack | expected("array"))[] as $review ({};
+reduce ((inputs | pull_body_pack | expected("array")?)[]//error) as $review ({};
   .[$review.diff_hunk // $top] += [$review | {
     id,
     rid: .in_reply_to_id,
