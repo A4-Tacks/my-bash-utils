@@ -18,6 +18,7 @@ As a supplement to github-cli
 - github-reviews: Show comments, reviews and review comments
 - github-start-review: Create some review on diff hunk
 - github-check-prs: Check CI fails, change requests and merge conflicts
+- github-subscribe: Subscribe issues or pulls
 
 
 git scripts

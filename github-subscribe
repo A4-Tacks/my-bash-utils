@@ -1,0 +1,83 @@
+#!/usr/bin/bash
+set -o nounset
+set -o errtrace
+#set -o pipefail
+function CATCH_ERROR { # {{{
+    local __LEC=$? __i __j
+    set +x
+    echo "Traceback (most recent call last):" >&2
+    for ((__i = ${#FUNCNAME[@]} - 1; __i >= 0; --__i)); do
+        printf '  File %q line %s in %q\n' >&2 \
+            "${BASH_SOURCE[__i]}" \
+            "${BASH_LINENO[__i]}" \
+            "${FUNCNAME[__i]}"
+        if ((BASH_LINENO[__i])) && [ -f "${BASH_SOURCE[__i]}" ]; then
+            for ((__j = 0; __j < BASH_LINENO[__i]; ++__j)); do
+                read -r REPLY
+            done < "${BASH_SOURCE[__i]}"
+            printf '    %s\n' "$REPLY" >&2
+        fi
+    done
+    echo "Error: [ExitCode: ${__LEC}]" >&2
+    exit "${__LEC}"
+}
+trap CATCH_ERROR ERR # }}}
+
+function retry { # {{{
+    for _ in {1..5}; do
+        "$@" && return
+    done
+} # }}}
+
+if test "${1-}" = -h || test "${1-}" = --help; then
+    printf 'Usage: %q [-u] <number|url>\n' "${0##*/}"
+    echo 'Subscribe github issue/pr, use -u to unsubscribe'
+    exit
+fi
+
+hash gh jq
+
+debug=subscribe-via-cli
+state=SUBSCRIBED
+
+if test "${1-}" = -u; then
+    shift
+    debug=unsubscribe-via-cli
+    state=UNSUBSCRIBED
+fi
+
+test $# = 1
+
+repo=$(gh repo set-default -v) && test -n "$repo"
+
+url=$(retry gh issue view --json url "$1" | jq -r .url)
+echo "${url@A}" >&2
+
+number=${url##*/}
+
+repo=${url#https://}
+repo=${repo#http://}
+repo=${repo#github.com/}
+repo=${repo%/[0-9]*}
+repo=${repo%/issues}
+repo=${repo%/pull}
+
+api=/repos/$repo/pulls/$number
+echo "${api@A}" >&2
+
+node_id=$(retry gh api "$api" --jq .node_id)
+echo "${node_id@A}" >&2
+
+retry gh api graphql --jq .data \
+    --raw-field node_id="$node_id" \
+    --raw-field query='
+      mutation ($node_id: ID!) {
+        updateSubscription(input: {
+          state: '$state',
+          subscribableId: $node_id,
+          clientMutationId: "'$debug'"
+        }) {
+          clientMutationId
+        }
+      }
+    '
