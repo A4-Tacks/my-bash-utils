@@ -104,7 +104,7 @@ case ${EDITOR:-vim} in
         cfg=(+"so $tmp/preset")
         if [ -n "$diff_old" ] && [ -n "$latest_cache" ]; then
             gunzip --quiet --stdout "$latest_cache" > "$tmp/old.patch"
-            foldmethod=diffthis
+            foldmethod+='| diffthis'
             cfg+=(-O "$tmp/old.patch")
         fi;;
     *) cfg=();;
