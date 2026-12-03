@@ -50,8 +50,8 @@ jq -Rrsc '
       |[{] [ ]* \\g<Tstt>? ([ ]*:[ ]* \\g<Tstt>)? [ ]* [}]
       |\\[ [ ]* \\g<Tstt>? ([ ]*:[ ]* \\g<Tstt>)? [ ]* \\]
     )
-    |([#][ #]|[/][/][ ^/])[^\\n]*
-    |\\n[ ]*
+    |([#][ #!]|[/][/][ ^/!])[^\\n]*
+    |\\n[ \\t]*
     |[^(){}\\[\\]]
   )
 | (?<open>[{(\\[])\\s*
@@ -59,7 +59,7 @@ jq -Rrsc '
 reduce capture($re;"xg") as {$delim, $open, $close, $text} ({ind:0};
   .cur = "" |
   if $open then .ind += 1 end |
-  .cur += ($delim // $open // $close // $text | sub("^\n *";"\n")) |
+  .cur += ($delim // $open // $close // $text | sub("^\n[ \\t]*";"\n")) |
   if ($open or $delim) and ($close | not) then .cur += "\n" end |
   if $close and ($delim | not) then .cur = "\n"+.cur end |
   if $close and ($delim | not) then .ind -= 1 end |
