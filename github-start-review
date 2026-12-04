@@ -70,7 +70,7 @@ ghopts=(
     --json commits
 )
 
-meta=$(gh pr view "${ghopts[@]}" "$@" || exit)
+meta=$(retry gh pr view "${ghopts[@]}" "$@" || exit)
 url=$(jq '.url' <<< "$meta" -r || exit)
 commit_id=$(jq '.commits[-1].oid' <<< "$meta" -r || exit)
 
