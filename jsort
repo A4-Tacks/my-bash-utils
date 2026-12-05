@@ -1,8 +1,10 @@
 #!/bin/sh
 rev='|.[]'
+uniq=''
 args=''
 for arg; do case $arg in
     -r) rev='|reverse[]';;
+    -u) uniq='|[foreach .[]as$i({};.[$i]+=1;select(.[$i]==1)|$i)]';;
     -h|--help)
         echo 'Usage: jsort [-h] [-r] <jq-filter>'
         echo 'Use jq expression to sort, with some common filters'
@@ -23,4 +25,5 @@ def rev:reverse;
 def lower:ascii_downcase;
 def upper:ascii_upcase;
 [inputs]|
-'"sort_by($args)$rev"
+'"sort_by($args)
+$uniq$rev"
