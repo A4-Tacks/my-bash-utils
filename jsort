@@ -1,0 +1,26 @@
+#!/bin/sh
+rev='|.[]'
+args=''
+for arg; do case $arg in
+    -r) rev='|reverse[]';;
+    -h|--help)
+        echo 'Usage: jsort [-h] [-r] <jq-filter>'
+        echo 'Use jq expression to sort, with some common filters'
+        exit;;
+    *) args=$args$arg;;
+esac done
+
+test -z "$args" && args=.
+
+jq -nRr '
+def s: split("\\s+";"");
+def s($k): split("[\($k)]+";"");
+def n: tonumber;
+def n($e): $e | n;
+def ns: [scan("\\d+|[^\\d\\s]+";"g")|tonumber? //.];
+def len:length;
+def rev:reverse;
+def lower:ascii_downcase;
+def upper:ascii_upcase;
+[inputs]|
+'"sort_by($args)$rev"
