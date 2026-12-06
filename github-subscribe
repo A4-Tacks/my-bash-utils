@@ -62,7 +62,7 @@ repo=${repo%/[0-9]*}
 repo=${repo%/issues}
 repo=${repo%/pull}
 
-api=/repos/$repo/pulls/$number
+api=/repos/$repo/issues/$number
 echo "${api@A}" >&2
 
 node_id=$(retry gh api "$api" --jq .node_id)
