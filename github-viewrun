@@ -1,0 +1,69 @@
+#!/usr/bin/bash
+set -o nounset
+set -o errtrace
+set -o pipefail
+function CATCH_ERROR { # {{{
+    local __LEC=$? __i __j
+    set +x
+    echo "Traceback (most recent call last):" >&2
+    for ((__i = ${#FUNCNAME[@]} - 1; __i >= 0; --__i)); do
+        printf '  File %q line %s in %q\n' >&2 \
+            "${BASH_SOURCE[__i]}" \
+            "${BASH_LINENO[__i]}" \
+            "${FUNCNAME[__i]}"
+        if ((BASH_LINENO[__i])) && [ -f "${BASH_SOURCE[__i]}" ]; then
+            for ((__j = 0; __j < BASH_LINENO[__i]; ++__j)); do
+                read -r REPLY
+            done < "${BASH_SOURCE[__i]}"
+            printf '    %s\n' "$REPLY" >&2
+        fi
+    done
+    echo "Error: [ExitCode: ${__LEC}]" >&2
+    exit "${__LEC}"
+}
+trap CATCH_ERROR ERR # }}}
+
+tmp=$(mktemp tmp.XXXXXXXXXX)
+trap 'rm -- "$tmp"' exit
+
+log=--log-failed
+args=()
+OPTIND=1
+while case "${!OPTIND---}" in
+    -*?)false;;
+    *)  args+=("${!OPTIND}"); ((++OPTIND)); continue
+esac || getopts hlR: opt; do case "$opt" in
+    h)
+        printf 'Usage: %q [Options]\n' "${0##*/}"
+        echo
+        printf '%s\n' \
+            'Options:' \
+            '    -l                 normal log' \
+            '    -R url             map -R' \
+            '    -h                 show help' \
+            ; exit
+        ;;
+    l) log=--log;;
+    R) args+=(-R "$OPTARG");;
+    :|\?)
+        ((--OPTIND <= 0)) && OPTIND=1
+        printf '%q: parse args failed, near by %q\n' "$0" "${!OPTIND}" >&2
+        exit 2
+esac done
+set -- "${args[@]}" "${@:OPTIND}"
+
+function retry { # {{{
+    for _ in {1..5}; do
+        "$@" && return
+    done
+} # }}}
+
+retry gh run view "$@" $log > "$tmp"
+#cp x "$tmp"
+
+vim +'silent %s/^\%([^\t]\+\t\)\{2}\S\+ ' \
+    +'syn match csiseq /\%(\^\[\|'$'\e''\)\[[0-9;]*[mK]/ conceal nextgroup=csireg' \
+    +'syn match csireg /m\@<=\%(\%(\^\[\|'$'\e''\)\@!.\)\+\ze\%(\^\[\|'$'\e''\)\[0\=m/ contained' \
+    +'hi link csireg DiffText' \
+    +'set nowrap buftype=nofile' \
+    "$tmp"
