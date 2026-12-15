@@ -24,8 +24,7 @@ function CATCH_ERROR { # {{{
 trap CATCH_ERROR ERR # }}}
 
 request=(
-    curl --no-progress-meter --retry-all-errors
-    --retry 4
+    curl --no-progress-meter
     --connect-timeout 15
     -H "Accept: application/vnd.github+json"
     -H "X-GitHub-Api-Version: 2022-11-28"
@@ -68,6 +67,9 @@ fi
 
 shopt -s extglob
 
+tmp=$(mktemp --tmpdir github-timeline.XXXXXXXXXX)
+trap 'rm "$tmp"' exit
+
 per=30
 
 if [[ ${1-} = ?(http?(s)://)?(www.)github.com/* ]]; then
@@ -83,8 +85,13 @@ api=https://api.github.com/repos/$repo/issues/$number/timeline
 
 echo "${api@A}" >&2
 
+for _ in {1..5}; do
+    # NOTE: curl 的重试并不靠谱, 一旦失败似乎重试始终失败
+    "${request[@]}" "$api" > "$tmp" && break
+done
+
 jq_vars=(--argjson per "$per" --argjson page "${page:-1}" --argjson verbose "$verbose")
-"${request[@]}" "$api" | jq -r "${jq_vars[@]}" '
+jq -r "${jq_vars[@]}" < "$tmp" '
 def elap:
   [
     (now, fromdate)
