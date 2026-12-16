@@ -29,21 +29,24 @@ request=(
     -H "Accept: application/vnd.github+json"
     -H "X-GitHub-Api-Version: 2022-11-28"
 )
+raw_args=("${@:0}")
 args=()
-page=''
+page=1
 repo=''
+all=''
 verbose=false
 OPTIND=1
 while case "${!OPTIND---}" in
     -*?)false;;
     *)  args+=("${!OPTIND}"); ((++OPTIND)); continue
-esac || getopts havR:p: opt; do case "$opt" in
+esac || getopts haAvR:p: opt; do case "$opt" in
     h)
         printf 'Usage: %q [Options] [number]\n' "${0##*/}"
         echo
         printf '%s\n' \
             'Options:' \
             '    -a                 try using GH_TOKEN' \
+            '    -A                 fetch all pages' \
             '    -v                 verbose mode' \
             '    -R <repo>          target repo' \
             '    -p <page>          set show page' \
@@ -51,6 +54,7 @@ esac || getopts havR:p: opt; do case "$opt" in
             ; exit
         ;;
     a) request=(gh api);;
+    A) all=1;;
     v) verbose=true;;
     R) repo=$OPTARG;;
     p) page=$OPTARG;;
@@ -80,8 +84,8 @@ number=${1:-$(gh pr view --json number | jq .number || exit)}
 number=${number##*/}
 
 repo=${repo:-$(gh repo set-default -v || exit)}
-api=https://api.github.com/repos/$repo/issues/$number/timeline
-[ -n "$page" ] && api+="?page=$page&per_page=$per"
+api=https://api.github.com/repos/$repo/issues/$number/timeline\?per_page=$per
+[ "$page" != 1 ] && api+="&page=$page"
 
 echo "${api@A}" >&2
 
@@ -90,7 +94,7 @@ for _ in {1..5}; do
     "${request[@]}" "$api" > "$tmp" && break
 done
 
-jq_vars=(--argjson per "$per" --argjson page "${page:-1}" --argjson verbose "$verbose")
+jq_vars=(--argjson per "$per" --argjson verbose "$verbose")
 jq -r "${jq_vars[@]}" < "$tmp" '
 def elap:
   [
@@ -156,6 +160,13 @@ def p_event($event):
   | (.value|@text|rtrim) as $content
   | " • \(.key|fi(12)) : \(if .key | endswith("_url") then $content else $content | short(80;18) end)"
   )
-),
-(select(length >= $per) | "",csim(7)+"Maybe with more pages, try `-p\($page+1)`?"+csim)
+)
 '
+if [ "$(jq length < "$tmp")" -ge $per ]; then
+    echo
+    if [ -n "$all" ]; then
+        "${raw_args[@]}" -R "$repo" -p $((page+1))
+    else
+        printf '\e[7mMaybe with more pages, try `-p%d` or `-A`?\e[m\n' $((page+1))
+    fi
+fi
