@@ -87,7 +87,7 @@ repo=${repo:-$(gh repo set-default -v || exit)}
 api=https://api.github.com/repos/$repo/issues/$number/timeline\?per_page=$per
 [ "$page" != 1 ] && api+="&page=$page"
 
-echo "${api@A}" >&2
+echo "${api@A}" >&2 || :
 
 for _ in {1..5}; do
     # NOTE: curl 的重试并不靠谱, 一旦失败似乎重试始终失败
