@@ -1,0 +1,112 @@
+#!/usr/bin/bash
+set -o nounset
+set -o errtrace
+set -o pipefail
+function CATCH_ERROR { # {{{
+    local __LEC=$? __i __j
+    set +x
+    echo "Traceback (most recent call last):" >&2
+    for ((__i = ${#FUNCNAME[@]} - 1; __i >= 0; --__i)); do
+        printf '  File %q line %s in %q\n' >&2 \
+            "${BASH_SOURCE[__i]}" \
+            "${BASH_LINENO[__i]}" \
+            "${FUNCNAME[__i]}"
+        if ((BASH_LINENO[__i])) && [ -f "${BASH_SOURCE[__i]}" ]; then
+            for ((__j = 0; __j < BASH_LINENO[__i]; ++__j)); do
+                read -r REPLY
+            done < "${BASH_SOURCE[__i]}"
+            printf '    %s\n' "$REPLY" >&2
+        fi
+    done
+    echo "Error: [ExitCode: ${__LEC}]" >&2
+    exit "${__LEC}"
+}
+trap CATCH_ERROR ERR # }}}
+
+hash grep cat jq curl mktemp sleep
+
+chan=stable
+edition=2024
+mode=debug
+tests=false
+backtrace=false
+ctype=''
+
+args=()
+OPTIND=1
+while case "${!OPTIND---}" in
+    -*?)false;;
+    *)  args+=("${!OPTIND}"); ((++OPTIND)); continue
+esac || getopts c:C:rbte:h opt; do case "$opt" in
+    c) ctype=$OPTARG;;
+    C) chan=$OPTARG;;
+    r) mode=release;;
+    b) backtrace=true;;
+    t) tests=true;;
+    e) edition=$OPTARG;;
+    h)
+        printf 'Usage: %q [Options] [FILE..]\n' "${0##*/}"
+        echo
+        printf '%s\n' \
+            'Options:' \
+            '    -c <type>          set crate type (bin|lib)' \
+            '    -C <channel>       toolchain channel (stable|beta|nightly)' \
+            '    -r                 run on release mode' \
+            '    -b                 enable backtrace' \
+            '    -t                 run tests' \
+            '    -e <edition>       set edition' \
+            '    -h                 show help' \
+            ; exit
+        ;;
+    :|\?)
+        ((--OPTIND <= 0)) && OPTIND=1
+        printf '%q: parse args failed, near by %q\n' "$0" "${!OPTIND}" >&2
+        exit 2
+esac done
+set -- "${args[@]}" "${@:OPTIND}"
+
+code=$(cat -- "$@" | jq -Rs .)
+
+if [ -z "$ctype" ]; then
+    if jq <<< "$code" -r | grep -P '^ *(pub +)?fn +main' -q; then
+        ctype=bin
+    else
+        ctype=lib
+    fi
+fi
+
+content=$(
+jq -c << EOF
+{
+    "channel": "$chan",
+    "mode": "$mode",
+    "edition": "$edition",
+    "crateType": "$ctype",
+    "tests": $tests,
+    "code": $code,
+    "backtrace": $backtrace
+}
+EOF
+)
+
+tmp=$(mktemp --tmpdir rsplay.XXXXXXXXXX)
+trap 'rm "$tmp"' exit
+
+for _ in {1..5}; do
+  curl -X POST https://play.rust-lang.org/execute \
+    -H "Content-Type: application/json" \
+    -d "$content" \
+    --no-progress-meter > "$tmp" && break
+  sleep 0.6
+done
+
+result=$(<"$tmp")
+
+jq -r --unbuffered <<< "$result" '
+(.stderr | stderr | empty),
+(.stdout | if endswith("\n") then .[:-1] end),
+(.exitDetail // empty | trim+"\n" | stderr | empty)'
+
+if [ "$(jq .success <<< "$result")" != true ]; then
+    exit 101
+fi
