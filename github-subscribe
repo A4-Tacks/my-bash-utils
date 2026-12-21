@@ -48,8 +48,6 @@ fi
 
 test $# = 1
 
-repo=$(gh repo set-default -v) && test -n "$repo"
-
 url=$(retry gh issue view --json url "$1" | jq -r .url)
 echo "${url@A}" >&2
 
