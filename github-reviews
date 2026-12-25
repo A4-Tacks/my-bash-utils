@@ -71,7 +71,7 @@ if [ $# -gt 1 ]; then
     exit 2
 fi
 
-hash gh curl jq mktemp
+hash gh curl jq mktemp cat
 shopt -s extglob
 
 if [[ ${1-} = ?(http?(s)://)?(www.)github.com/* ]]; then
@@ -83,8 +83,8 @@ repo=${repo:-$(gh repo set-default -v || exit)}
 id=${1:-$(gh pr view --json number | jq .number || exit)}
 id=${id##*/}
 
-tmp=$(mktemp --tmpdir reviews.XXXXXXXXXX)
-trap 'rm "$tmp"' exit
+tmp=$(mktemp --tmpdir -d reviews.XXXXXXXXXX)
+trap 'rm -r "$tmp"' exit
 
 function fail { # {{{
     echo "fail: ${*@Q}" >&2
@@ -96,14 +96,24 @@ if [ -z "$repo" ]; then
     exit 1
 fi
 
-api=(https://api.github.com/repos/$repo/{issues/$id/comments,pulls/$id{,/comments,/reviews}})
+per_page=20
+for page in {1..20}; do
+    prefix=https://api.github.com/repos/$repo
+    limit="?per_page=$per_page"
+    [ "$page" = 1 ] || limit+="&page=$page"
+    api=("$prefix"/{issues/$id/comments,pulls/$id/{comments,reviews}}"$limit")
+    [ "$page" = 1 ] && api+=("$prefix/pulls/$id")
 
-printf 'api: %s\n' "${api[@]@Q}"
+    printf 'api: %s\n' "${api[@]@Q}" >&2
 
-for _ in {1..5}; do
-    curl --fail-early --no-progress-meter "${req_opts[@]}" -- "${api[@]}" > "$tmp" && break
+    for _ in {1..5}; do
+        curl --fail-early --no-progress-meter "${req_opts[@]}" -- "${api[@]}" > "$tmp/cur" && break
+    done
+    cat "$tmp/cur" >> "$tmp/res"
+    jq -n < "$tmp/cur" "if [inputs | arrays] | any(length == $per_page) then halt_error end | empty" && break
 done
-jq -nr --argjson recent $recent --argjson colors $colors < "$tmp" \
+
+jq -nr --argjson recent $recent --argjson colors $colors < "$tmp/res" \
 '
 {
   "+1":       "👍",
