@@ -52,6 +52,8 @@ esac || getopts hlR: opt; do case "$opt" in
 esac done
 set -- "${args[@]}" "${@:OPTIND}"
 
+test $# != 0
+
 function retry { # {{{
     for _ in {1..5}; do
         "$@" && return
